@@ -43,9 +43,9 @@ A self-hosted web application that separates **vocals** and **instrumental music
 | --- | --- | --- |
 | `PORT` | `8000` | HTTP server port |
 | `DEMUCS_MODEL` | `htdemucs` | Demucs model name (`htdemucs`, `htdemucs_ft`, `mdx_extra`) |
-| `DEMUCS_SEGMENT` | `4` | Demucs segment size in seconds (smaller reduces peak RAM) |
-| `DEMUCS_CHUNK_SECONDS` | `90` | Split audio longer than this (seconds) into sequential chunks (`0` to disable) |
-| `DEMUCS_OVERLAP` | `0.1` | Segment overlap ratio (lower reduces CPU compute and memory churn) |
+| `DEMUCS_SEGMENT` | `7` | Demucs segment size in seconds (up to `7` for `htdemucs`; larger improves accuracy & speed) |
+| `DEMUCS_CHUNK_SECONDS` | `300` | Split audio longer than this (seconds) into sequential chunks (`0` to disable) |
+| `DEMUCS_OVERLAP` | `0.2` | Segment overlap ratio (higher improves boundary smoothness; lower is faster) |
 | `MAX_UPLOAD_MB` | `100` | Maximum upload file size in MB |
 | `MAX_CONCURRENT_JOBS` | `1` | Number of simultaneous separation jobs |
 | `JOB_TTL_MINUTES` | `60` | Minutes before completed/failed job files are deleted |

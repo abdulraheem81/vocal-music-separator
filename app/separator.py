@@ -17,9 +17,9 @@ logger = logging.getLogger(__name__)
 
 WORK_DIR = Path(os.getenv("WORK_DIR", "/var/tmp/stem_separator_jobs"))
 DEMUCS_MODEL = os.getenv("DEMUCS_MODEL", "htdemucs")
-DEMUCS_SEGMENT = os.getenv("DEMUCS_SEGMENT", "4").strip()
-DEMUCS_CHUNK_SECONDS = int(os.getenv("DEMUCS_CHUNK_SECONDS", "90"))
-DEMUCS_OVERLAP = os.getenv("DEMUCS_OVERLAP", "0.1").strip()
+DEMUCS_SEGMENT = os.getenv("DEMUCS_SEGMENT", "7").strip()
+DEMUCS_CHUNK_SECONDS = int(os.getenv("DEMUCS_CHUNK_SECONDS", "300"))
+DEMUCS_OVERLAP = os.getenv("DEMUCS_OVERLAP", "0.2").strip()
 MAX_CONCURRENT_JOBS = int(os.getenv("MAX_CONCURRENT_JOBS", "1"))
 JOB_TTL_MINUTES = int(os.getenv("JOB_TTL_MINUTES", "60"))
 
