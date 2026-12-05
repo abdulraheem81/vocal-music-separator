@@ -1,0 +1,619 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>StemSplit — Vocal & Music Separator</title>
+  <style>
+    :root {
+      --bg: #0b0e14;
+      --surface: #141923;
+      --surface-2: #1b2230;
+      --border: #263042;
+      --text: #eef2f7;
+      --muted: #93a1b8;
+      --accent: #6366f1;
+      --accent-hover: #7c7ff5;
+      --success: #10b981;
+      --danger: #ef4444;
+      --radius: 14px;
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, sans-serif;
+      background: radial-gradient(circle at top, #171d2b 0%, var(--bg) 55%);
+      color: var(--text);
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      padding: 36px 16px 60px;
+      line-height: 1.5;
+    }
+
+    .container {
+      width: 100%;
+      max-width: 720px;
+    }
+
+    header {
+      text-align: center;
+      margin-bottom: 28px;
+    }
+
+    .badge {
+      display: inline-block;
+      font-size: 12px;
+      font-weight: 600;
+      letter-spacing: 0.06em;
+      text-transform: uppercase;
+      color: #a5b4fc;
+      background: rgba(99, 102, 241, 0.14);
+      border: 1px solid rgba(99, 102, 241, 0.3);
+      padding: 4px 12px;
+      border-radius: 999px;
+      margin-bottom: 12px;
+    }
+
+    h1 {
+      font-size: clamp(1.7rem, 4vw, 2.3rem);
+      font-weight: 700;
+      letter-spacing: -0.02em;
+      margin-bottom: 8px;
+    }
+
+    header p {
+      color: var(--muted);
+      font-size: 0.98rem;
+    }
+
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 24px;
+      box-shadow: 0 18px 45px rgba(0, 0, 0, 0.35);
+    }
+
+    .dropzone {
+      border: 2px dashed var(--border);
+      border-radius: 12px;
+      padding: 36px 20px;
+      text-align: center;
+      cursor: pointer;
+      transition: border-color 0.2s, background 0.2s;
+      background: rgba(255, 255, 255, 0.015);
+    }
+
+    .dropzone:hover,
+    .dropzone.dragover {
+      border-color: var(--accent);
+      background: rgba(99, 102, 241, 0.07);
+    }
+
+    .dropzone-icon {
+      font-size: 2rem;
+      margin-bottom: 10px;
+      display: block;
+    }
+
+    .dropzone strong {
+      display: block;
+      font-size: 1.05rem;
+      margin-bottom: 4px;
+    }
+
+    .dropzone span {
+      color: var(--muted);
+      font-size: 0.88rem;
+    }
+
+    .file-pill {
+      display: none;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      margin-top: 16px;
+      padding: 12px 14px;
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      font-size: 0.92rem;
+    }
+
+    .file-pill.visible { display: flex; }
+
+    .file-meta {
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
+    .file-size {
+      color: var(--muted);
+      font-size: 0.82rem;
+      margin-left: 8px;
+    }
+
+    .clear-btn {
+      background: transparent;
+      border: none;
+      color: var(--muted);
+      cursor: pointer;
+      font-size: 0.85rem;
+      padding: 4px 8px;
+      border-radius: 6px;
+    }
+    .clear-btn:hover { color: var(--text); background: rgba(255,255,255,0.06); }
+
+    .options-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 14px;
+      margin-top: 20px;
+    }
+
+    @media (max-width: 560px) {
+      .options-grid { grid-template-columns: 1fr; }
+    }
+
+    label.field-label {
+      display: block;
+      font-size: 0.82rem;
+      font-weight: 600;
+      color: var(--muted);
+      margin-bottom: 6px;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+    }
+
+    select {
+      width: 100%;
+      padding: 10px 12px;
+      border-radius: 10px;
+      border: 1px solid var(--border);
+      background: var(--surface-2);
+      color: var(--text);
+      font-size: 0.95rem;
+      outline: none;
+    }
+    select:focus { border-color: var(--accent); }
+
+    .primary-btn {
+      width: 100%;
+      margin-top: 20px;
+      padding: 13px 18px;
+      border: none;
+      border-radius: 10px;
+      background: var(--accent);
+      color: #fff;
+      font-size: 1rem;
+      font-weight: 600;
+      cursor: pointer;
+      transition: background 0.18s, opacity 0.18s;
+    }
+    .primary-btn:hover:not(:disabled) { background: var(--accent-hover); }
+    .primary-btn:disabled { opacity: 0.5; cursor: not-allowed; }
+
+    .progress-box {
+      display: none;
+      margin-top: 22px;
+      padding: 18px;
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+    }
+    .progress-box.visible { display: block; }
+
+    .progress-header {
+      display: flex;
+      justify-content: space-between;
+      font-size: 0.92rem;
+      margin-bottom: 10px;
+    }
+
+    .progress-track {
+      width: 100%;
+      height: 10px;
+      background: #0f141d;
+      border-radius: 999px;
+      overflow: hidden;
+    }
+
+    .progress-bar {
+      height: 100%;
+      width: 0%;
+      background: linear-gradient(90deg, #6366f1, #22d3ee);
+      transition: width 0.35s ease;
+    }
+
+    .error-box {
+      display: none;
+      margin-top: 18px;
+      padding: 14px 16px;
+      border-radius: 10px;
+      background: rgba(239, 68, 68, 0.12);
+      border: 1px solid rgba(239, 68, 68, 0.35);
+      color: #fecaca;
+      font-size: 0.9rem;
+      white-space: pre-wrap;
+    }
+    .error-box.visible { display: block; }
+
+    .results-box {
+      display: none;
+      margin-top: 24px;
+    }
+    .results-box.visible { display: block; }
+
+    .results-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      margin-bottom: 14px;
+      flex-wrap: wrap;
+    }
+
+    .results-header h2 {
+      font-size: 1.12rem;
+      font-weight: 600;
+    }
+
+    .actions-row {
+      display: flex;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+
+    .btn-secondary,
+    .btn-download {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 8px 14px;
+      border-radius: 8px;
+      font-size: 0.88rem;
+      font-weight: 600;
+      text-decoration: none;
+      cursor: pointer;
+      border: 1px solid var(--border);
+      background: var(--surface-2);
+      color: var(--text);
+      transition: background 0.15s, border-color 0.15s;
+    }
+    .btn-secondary:hover { border-color: var(--muted); }
+    .btn-download {
+      background: rgba(16, 185, 129, 0.14);
+      border-color: rgba(16, 185, 129, 0.38);
+      color: #6ee7b7;
+    }
+    .btn-download:hover { background: rgba(16, 185, 129, 0.24); }
+
+    .stem-list {
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+
+    .stem-card {
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 14px 16px;
+    }
+
+    .stem-top {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      margin-bottom: 10px;
+    }
+
+    .stem-title {
+      font-weight: 600;
+      font-size: 0.98rem;
+    }
+
+    .stem-size {
+      font-size: 0.8rem;
+      color: var(--muted);
+      margin-left: 8px;
+      font-weight: 400;
+    }
+
+    audio {
+      width: 100%;
+      height: 38px;
+      outline: none;
+    }
+
+    footer {
+      margin-top: 22px;
+      text-align: center;
+      color: var(--muted);
+      font-size: 0.82rem;
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <header>
+      <span class="badge">AI Audio Source Separation</span>
+      <h1>Vocal &amp; Music Separator</h1>
+      <p>Upload a single audio file to isolate vocals and instrumental music into separate tracks.</p>
+    </header>
+
+    <div class="card">
+      <input type="file" id="fileInput" accept="audio/*,.mp3,.wav,.flac,.ogg,.m4a,.aac,.wma,.opus" hidden />
+
+      <div class="dropzone" id="dropzone">
+        <span class="dropzone-icon">🎵</span>
+        <strong>Drop your audio file here or click to browse</strong>
+        <span>Supports MP3, WAV, FLAC, OGG, M4A, AAC</span>
+      </div>
+
+      <div class="file-pill" id="filePill">
+        <div class="file-meta">
+          <span id="fileName"></span>
+          <span class="file-size" id="fileSize"></span>
+        </div>
+        <button type="button" class="clear-btn" id="clearFileBtn">Remove</button>
+      </div>
+
+      <div class="options-grid">
+        <div>
+          <label class="field-label" for="modeSelect">Separation Mode</label>
+          <select id="modeSelect">
+            <option value="2stems" selected>2 Stems — Vocals + Music (Instrumental)</option>
+            <option value="4stems">4 Stems — Vocals, Drums, Bass, Other</option>
+          </select>
+        </div>
+        <div>
+          <label class="field-label" for="formatSelect">Output Format</label>
+          <select id="formatSelect">
+            <option value="mp3" selected>MP3 (320 kbps, smaller)</option>
+            <option value="wav">WAV (Lossless)</option>
+          </select>
+        </div>
+      </div>
+
+      <button type="button" class="primary-btn" id="separateBtn" disabled>
+        Separate Vocals &amp; Music
+      </button>
+
+      <div class="progress-box" id="progressBox">
+        <div class="progress-header">
+          <span id="progressMsg">Uploading file...</span>
+          <span id="progressPct">0%</span>
+        </div>
+        <div class="progress-track">
+          <div class="progress-bar" id="progressBar"></div>
+        </div>
+      </div>
+
+      <div class="error-box" id="errorBox"></div>
+
+      <div class="results-box" id="resultsBox">
+        <div class="results-header">
+          <h2>Separated Tracks</h2>
+          <div class="actions-row">
+            <a class="btn-download" id="downloadZipBtn" href="#" download>Download All (ZIP)</a>
+            <button type="button" class="btn-secondary" id="resetBtn">New File</button>
+          </div>
+        </div>
+        <div class="stem-list" id="stemList"></div>
+      </div>
+    </div>
+
+    <footer>
+      Powered by Demucs (htdemucs) &bull; Files are automatically cleaned up after 1 hour
+    </footer>
+  </div>
+
+  <script>
+    const fileInput = document.getElementById("fileInput");
+    const dropzone = document.getElementById("dropzone");
+    const filePill = document.getElementById("filePill");
+    const fileNameEl = document.getElementById("fileName");
+    const fileSizeEl = document.getElementById("fileSize");
+    const clearFileBtn = document.getElementById("clearFileBtn");
+    const modeSelect = document.getElementById("modeSelect");
+    const formatSelect = document.getElementById("formatSelect");
+    const separateBtn = document.getElementById("separateBtn");
+    const progressBox = document.getElementById("progressBox");
+    const progressMsg = document.getElementById("progressMsg");
+    const progressPct = document.getElementById("progressPct");
+    const progressBar = document.getElementById("progressBar");
+    const errorBox = document.getElementById("errorBox");
+    const resultsBox = document.getElementById("resultsBox");
+    const stemList = document.getElementById("stemList");
+    const downloadZipBtn = document.getElementById("downloadZipBtn");
+    const resetBtn = document.getElementById("resetBtn");
+
+    let selectedFile = null;
+    let pollTimer = null;
+
+    function formatBytes(bytes) {
+      if (bytes < 1024) return bytes + " B";
+      if (bytes < 1024 * 1024) return (bytes / 1024).toFixed(1) + " KB";
+      return (bytes / (1024 * 1024)).toFixed(2) + " MB";
+    }
+
+    function setFile(file) {
+      selectedFile = file;
+      if (file) {
+        fileNameEl.textContent = file.name;
+        fileSizeEl.textContent = "(" + formatBytes(file.size) + ")";
+        filePill.classList.add("visible");
+        separateBtn.disabled = false;
+      } else {
+        filePill.classList.remove("visible");
+        separateBtn.disabled = true;
+        fileInput.value = "";
+      }
+      hideError();
+    }
+
+    function showError(msg) {
+      errorBox.textContent = msg;
+      errorBox.classList.add("visible");
+    }
+
+    function hideError() {
+      errorBox.textContent = "";
+      errorBox.classList.remove("visible");
+    }
+
+    function setProgress(pct, msg) {
+      progressBox.classList.add("visible");
+      progressBar.style.width = pct + "%";
+      progressPct.textContent = pct + "%";
+      progressMsg.textContent = msg;
+    }
+
+    dropzone.addEventListener("click", () => fileInput.click());
+    fileInput.addEventListener("change", (e) => {
+      if (e.target.files.length > 0) setFile(e.target.files[0]);
+    });
+
+    dropzone.addEventListener("dragover", (e) => {
+      e.preventDefault();
+      dropzone.classList.add("dragover");
+    });
+    dropzone.addEventListener("dragleave", () => dropzone.classList.remove("dragover"));
+    dropzone.addEventListener("drop", (e) => {
+      e.preventDefault();
+      dropzone.classList.remove("dragover");
+      if (e.dataTransfer.files.length > 0) setFile(e.dataTransfer.files[0]);
+    });
+
+    clearFileBtn.addEventListener("click", () => setFile(null));
+
+    resetBtn.addEventListener("click", () => {
+      if (pollTimer) clearInterval(pollTimer);
+      resultsBox.classList.remove("visible");
+      progressBox.classList.remove("visible");
+      stemList.innerHTML = "";
+      setFile(null);
+    });
+
+    separateBtn.addEventListener("click", async () => {
+      if (!selectedFile) return;
+
+      hideError();
+      resultsBox.classList.remove("visible");
+      stemList.innerHTML = "";
+      separateBtn.disabled = true;
+      setProgress(2, "Uploading audio file...");
+
+      const formData = new FormData();
+      formData.append("file", selectedFile);
+      formData.append("mode", modeSelect.value);
+      formData.append("output_format", formatSelect.value);
+
+      try {
+        const res = await fetch("/api/separate", {
+          method: "POST",
+          body: formData,
+        });
+        const data = await res.json();
+        if (!res.ok) {
+          throw new Error(data.detail || "Upload failed");
+        }
+
+        setProgress(5, "Queued for separation...");
+        pollJob(data.job_id);
+      } catch (err) {
+        progressBox.classList.remove("visible");
+        showError(err.message || "An unexpected error occurred.");
+        separateBtn.disabled = false;
+      }
+    });
+
+    function pollJob(jobId) {
+      if (pollTimer) clearInterval(pollTimer);
+
+      const check = async () => {
+        try {
+          const res = await fetch("/api/jobs/" + jobId);
+          const job = await res.json();
+          if (!res.ok) {
+            throw new Error(job.detail || "Failed to fetch job status");
+          }
+
+          setProgress(job.progress || 0, job.message || "Processing...");
+
+          if (job.status === "completed") {
+            clearInterval(pollTimer);
+            renderResults(job);
+            separateBtn.disabled = false;
+          } else if (job.status === "failed") {
+            clearInterval(pollTimer);
+            progressBox.classList.remove("visible");
+            showError(job.error || "Separation failed.");
+            separateBtn.disabled = false;
+          }
+        } catch (err) {
+          clearInterval(pollTimer);
+          progressBox.classList.remove("visible");
+          showError(err.message || "Lost connection while checking progress.");
+          separateBtn.disabled = false;
+        }
+      };
+
+      check();
+      pollTimer = setInterval(check, 2000);
+    }
+
+    function renderResults(job) {
+      stemList.innerHTML = "";
+      for (const stem of job.stems) {
+        const card = document.createElement("div");
+        card.className = "stem-card";
+
+        const top = document.createElement("div");
+        top.className = "stem-top";
+
+        const titleWrap = document.createElement("div");
+        titleWrap.className = "stem-title";
+        titleWrap.textContent = stem.label;
+
+        const sizeSpan = document.createElement("span");
+        sizeSpan.className = "stem-size";
+        sizeSpan.textContent = formatBytes(stem.size_bytes);
+        titleWrap.appendChild(sizeSpan);
+
+        const dl = document.createElement("a");
+        dl.className = "btn-download";
+        dl.href = stem.url + "?download=true";
+        dl.textContent = "Download";
+
+        top.appendChild(titleWrap);
+        top.appendChild(dl);
+
+        const audio = document.createElement("audio");
+        audio.controls = true;
+        audio.preload = "metadata";
+        audio.src = stem.url;
+
+        card.appendChild(top);
+        card.appendChild(audio);
+        stemList.appendChild(card);
+      }
+
+      if (job.zip_url) {
+        downloadZipBtn.href = job.zip_url;
+        downloadZipBtn.style.display = "inline-flex";
+      } else {
+        downloadZipBtn.style.display = "none";
+      }
+
+      resultsBox.classList.add("visible");
+    }
+  </script>
+</body>
+</html>

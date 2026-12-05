@@ -1,0 +1,10 @@
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+.git/
+.gitignore
+*.mp3
+*.wav
+*.flac
+.DS_Store
