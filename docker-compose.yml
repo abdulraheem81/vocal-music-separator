@@ -11,6 +11,8 @@ services:
       - MAX_UPLOAD_MB=100
       - MAX_CONCURRENT_JOBS=1
       - JOB_TTL_MINUTES=60
+    volumes:
+      - torch_cache:/root/.cache/torch
     restart: unless-stopped
     healthcheck:
       test: ["CMD", "curl", "-f", "http://localhost:8000/health"]
@@ -18,3 +20,6 @@ services:
       timeout: 5s
       retries: 3
       start_period: 15s
+
+volumes:
+  torch_cache:

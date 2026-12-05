@@ -17,15 +17,15 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
 
 WORKDIR /app
 
-# Install CPU-only PyTorch first to keep the VPS image compact
+# Install CPU-only PyTorch 2.5.1 (compatible with demucs 4.0.1) to keep the VPS image compact
 RUN pip install --no-cache-dir --index-url https://download.pytorch.org/whl/cpu \
-    torch torchaudio
+    torch==2.5.1 torchaudio==2.5.1
 
 COPY requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt
 
-# Pre-cache the default htdemucs model weights during image build
-RUN python -c "import demucs.pretrained; demucs.pretrained.get_model('htdemucs')"
+# Verify demucs imports cleanly without failing build on external model download
+RUN python -c "import demucs.separate"
 
 COPY app ./app
 
