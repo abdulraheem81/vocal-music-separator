@@ -42,7 +42,7 @@ A self-hosted web application that separates **vocals** and **instrumental music
 | Variable | Default | Description |
 | --- | --- | --- |
 | `PORT` | `8000` | HTTP server port |
-| `DEMUCS_MODEL` | `mdx_q` | Demucs model name (`mdx_q`, `mdx_extra_q`, `htdemucs`, `htdemucs_ft`) |
+| `DEMUCS_MODEL` | `htdemucs` | Demucs model name (`htdemucs`, `htdemucs_ft`, `mdx_extra`) |
 | `DEMUCS_SEGMENT` | `4` | Demucs segment size in seconds (smaller reduces peak RAM) |
 | `DEMUCS_CHUNK_SECONDS` | `90` | Split audio longer than this (seconds) into sequential chunks (`0` to disable) |
 | `DEMUCS_OVERLAP` | `0.1` | Segment overlap ratio (lower reduces CPU compute and memory churn) |
