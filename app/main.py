@@ -26,6 +26,7 @@ ALLOWED_EXTENSIONS = {
     ".wma",
     ".opus",
     ".webm",
+    ".mp4",
 }
 
 BASE_DIR = Path(__file__).resolve().parent

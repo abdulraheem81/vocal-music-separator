@@ -159,6 +159,45 @@ class SeparationManager:
         out_dir = job.job_dir / "separated"
         out_dir.mkdir(parents=True, exist_ok=True)
 
+        source_path = job.input_path
+        if source_path.suffix.lower() == ".mp4":
+            self._update_job(
+                job_id,
+                status="processing",
+                progress=3,
+                message="Extracting audio from MP4...",
+            )
+            extracted_wav = job.job_dir / f"{source_path.stem}_extracted.wav"
+            extract_proc = subprocess.run(
+                [
+                    "ffmpeg",
+                    "-y",
+                    "-i",
+                    str(source_path),
+                    "-vn",
+                    "-acodec",
+                    "pcm_s16le",
+                    "-ar",
+                    "44100",
+                    "-ac",
+                    "2",
+                    str(extracted_wav),
+                ],
+                stdout=subprocess.PIPE,
+                stderr=subprocess.PIPE,
+                text=True,
+            )
+            if extract_proc.returncode != 0 or not extracted_wav.exists():
+                self._update_job(
+                    job_id,
+                    status="failed",
+                    progress=0,
+                    message="Failed to extract audio from MP4",
+                    error=extract_proc.stderr.strip() or "ffmpeg could not extract audio from MP4.",
+                )
+                return
+            source_path = extracted_wav
+
         cmd = [
             sys.executable,
             "-m",
@@ -175,7 +214,7 @@ class SeparationManager:
         if job.output_format == "mp3":
             cmd.extend(["--mp3", "--mp3-bitrate=320"])
 
-        cmd.append(str(job.input_path))
+        cmd.append(str(source_path))
 
         try:
             proc = subprocess.Popen(
