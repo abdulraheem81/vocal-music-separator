@@ -15,8 +15,10 @@ from typing import Dict, List, Optional
 
 logger = logging.getLogger(__name__)
 
-WORK_DIR = Path(os.getenv("WORK_DIR", "/tmp/stem_separator_jobs"))
+WORK_DIR = Path(os.getenv("WORK_DIR", "/var/tmp/stem_separator_jobs"))
 DEMUCS_MODEL = os.getenv("DEMUCS_MODEL", "htdemucs")
+DEMUCS_SEGMENT = os.getenv("DEMUCS_SEGMENT", "5").strip()
+DEMUCS_CHUNK_SECONDS = int(os.getenv("DEMUCS_CHUNK_SECONDS", "180"))
 MAX_CONCURRENT_JOBS = int(os.getenv("MAX_CONCURRENT_JOBS", "1"))
 JOB_TTL_MINUTES = int(os.getenv("JOB_TTL_MINUTES", "60"))
 
@@ -144,113 +146,294 @@ class SeparationManager:
             if error is not None:
                 job.error = error
 
-    def _run_job(self, job_id: str) -> None:
-        job = self.get_job(job_id)
-        if not job:
-            return
-
-        self._update_job(
-            job_id,
-            status="processing",
-            progress=5,
-            message="Loading separation model...",
-        )
-
-        out_dir = job.job_dir / "separated"
-        out_dir.mkdir(parents=True, exist_ok=True)
-
-        source_path = job.input_path
-        if source_path.suffix.lower() == ".mp4":
-            self._update_job(
-                job_id,
-                status="processing",
-                progress=3,
-                message="Extracting audio from MP4...",
-            )
-            extracted_wav = job.job_dir / f"{source_path.stem}_extracted.wav"
-            extract_proc = subprocess.run(
+    def _get_audio_duration(self, input_path: Path) -> Optional[float]:
+        """Return audio duration in seconds using ffprobe, or None if unavailable."""
+        try:
+            result = subprocess.run(
                 [
-                    "ffmpeg",
-                    "-y",
-                    "-i",
-                    str(source_path),
-                    "-vn",
-                    "-acodec",
-                    "pcm_s16le",
-                    "-ar",
-                    "44100",
-                    "-ac",
-                    "2",
-                    str(extracted_wav),
+                    "ffprobe",
+                    "-v",
+                    "error",
+                    "-show_entries",
+                    "format=duration",
+                    "-of",
+                    "default=noprint_wrappers=1:nokey=1",
+                    str(input_path),
                 ],
                 stdout=subprocess.PIPE,
                 stderr=subprocess.PIPE,
                 text=True,
             )
-            if extract_proc.returncode != 0 or not extracted_wav.exists():
-                self._update_job(
-                    job_id,
-                    status="failed",
-                    progress=0,
-                    message="Failed to extract audio from MP4",
-                    error=extract_proc.stderr.strip() or "ffmpeg could not extract audio from MP4.",
-                )
-                return
-            source_path = extracted_wav
+            if result.returncode == 0 and result.stdout.strip():
+                return float(result.stdout.strip())
+        except Exception:
+            logger.debug("ffprobe duration check failed for %s", input_path, exc_info=True)
+        return None
 
+    def _split_audio_chunks(
+        self, input_path: Path, chunks_dir: Path, chunk_seconds: int
+    ) -> List[Path]:
+        """Split a long audio file into fixed-duration WAV chunks for bounded RAM usage."""
+        chunks_dir.mkdir(parents=True, exist_ok=True)
+        pattern = str(chunks_dir / "chunk_%03d.wav")
+        result = subprocess.run(
+            [
+                "ffmpeg",
+                "-y",
+                "-i",
+                str(input_path),
+                "-f",
+                "segment",
+                "-segment_time",
+                str(chunk_seconds),
+                "-c:a",
+                "pcm_s16le",
+                pattern,
+            ],
+            stdout=subprocess.PIPE,
+            stderr=subprocess.STDOUT,
+            text=True,
+        )
+        chunks = sorted(chunks_dir.glob("chunk_*.wav"))
+        if result.returncode != 0 or not chunks:
+            tail = "\n".join((result.stdout or "").strip().splitlines()[-10:])
+            raise RuntimeError(f"Failed to split audio into chunks: {tail}")
+        return chunks
+
+    def _run_demucs_once(
+        self,
+        job_id: str,
+        input_path: Path,
+        out_dir: Path,
+        mode: str,
+        output_format: str,
+        progress_start: int = 10,
+        progress_end: int = 95,
+        status_prefix: str = "Separating audio stems",
+    ) -> Path:
+        """Run demucs.separate on a single audio file and return its stem directory."""
+        out_dir.mkdir(parents=True, exist_ok=True)
         cmd = [
             sys.executable,
             "-m",
             "demucs.separate",
             "-n",
             DEMUCS_MODEL,
+            "-j",
+            "1",
             "-o",
             str(out_dir),
         ]
 
-        if job.mode == "2stems":
+        if DEMUCS_SEGMENT:
+            cmd.extend(["--segment", DEMUCS_SEGMENT])
+
+        if mode == "2stems":
             cmd.append("--two-stems=vocals")
 
-        if job.output_format == "mp3":
+        if output_format == "mp3":
             cmd.extend(["--mp3", "--mp3-bitrate=320"])
 
-        cmd.append(str(source_path))
+        cmd.append(str(input_path))
 
-        try:
-            proc = subprocess.Popen(
+        proc = subprocess.Popen(
+            cmd,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.STDOUT,
+            text=True,
+            bufsize=1,
+        )
+
+        output_lines: List[str] = []
+        if proc.stdout:
+            for raw_line in proc.stdout:
+                line = raw_line.strip()
+                if line:
+                    output_lines.append(line)
+                match = PROGRESS_RE.search(line)
+                if match:
+                    raw_pct = int(match.group(1))
+                    scaled = progress_start + int(
+                        (progress_end - progress_start) * (raw_pct / 100.0)
+                    )
+                    pct = min(progress_end, max(progress_start, scaled))
+                    self._update_job(
+                        job_id,
+                        progress=pct,
+                        message=f"{status_prefix} ({pct}%)...",
+                    )
+
+        return_code = proc.wait()
+        if return_code != 0:
+            tail = "\n".join(output_lines[-10:])
+            raise RuntimeError(f"Demucs exited with code {return_code}: {tail}")
+
+        model_dir = out_dir / DEMUCS_MODEL
+        track_dirs = (
+            [p for p in model_dir.iterdir() if p.is_dir()] if model_dir.exists() else []
+        )
+        if not track_dirs:
+            raise RuntimeError("Separated output directory was not created.")
+        return track_dirs[0]
+
+    def _concat_stems(
+        self,
+        chunk_stem_dirs: List[Path],
+        final_dir: Path,
+        output_format: str,
+    ) -> None:
+        """Concatenate per-chunk WAV stems into final MP3 or WAV files."""
+        final_dir.mkdir(parents=True, exist_ok=True)
+        first_wavs = sorted(chunk_stem_dirs[0].glob("*.wav"))
+        if not first_wavs:
+            raise RuntimeError("No separated stem chunks were generated.")
+
+        ext = "mp3" if output_format == "mp3" else "wav"
+        for stem_file in first_wavs:
+            stem_name = stem_file.stem
+            list_file = final_dir / f"{stem_name}_concat.txt"
+            with open(list_file, "w", encoding="utf-8") as f:
+                for d in chunk_stem_dirs:
+                    part = d / f"{stem_name}.wav"
+                    escaped = str(part).replace("'", "'\\''")
+                    f.write(f"file '{escaped}'\n")
+
+            out_file = final_dir / f"{stem_name}.{ext}"
+            cmd = [
+                "ffmpeg",
+                "-y",
+                "-f",
+                "concat",
+                "-safe",
+                "0",
+                "-i",
+                str(list_file),
+            ]
+            if ext == "mp3":
+                cmd.extend(["-c:a", "libmp3lame", "-b:a", "320k"])
+            else:
+                cmd.extend(["-c:a", "copy"])
+            cmd.append(str(out_file))
+
+            result = subprocess.run(
                 cmd,
                 stdout=subprocess.PIPE,
                 stderr=subprocess.STDOUT,
                 text=True,
-                bufsize=1,
+            )
+            list_file.unlink(missing_ok=True)
+            if result.returncode != 0 or not out_file.exists():
+                tail = "\n".join((result.stdout or "").strip().splitlines()[-10:])
+                raise RuntimeError(f"Failed to concatenate stem '{stem_name}': {tail}")
+
+    def _run_job(self, job_id: str) -> None:
+        job = self.get_job(job_id)
+        if not job:
+            return
+
+        extracted_wav: Optional[Path] = None
+        chunks_dir: Optional[Path] = None
+        try:
+            source_path = job.input_path
+            if source_path.suffix.lower() == ".mp4":
+                self._update_job(
+                    job_id,
+                    status="processing",
+                    progress=3,
+                    message="Extracting audio from MP4...",
+                )
+                extracted_wav = job.job_dir / f"{source_path.stem}_extracted.wav"
+                extract_proc = subprocess.run(
+                    [
+                        "ffmpeg",
+                        "-y",
+                        "-i",
+                        str(source_path),
+                        "-vn",
+                        "-acodec",
+                        "pcm_s16le",
+                        "-ar",
+                        "44100",
+                        "-ac",
+                        "2",
+                        str(extracted_wav),
+                    ],
+                    stdout=subprocess.PIPE,
+                    stderr=subprocess.PIPE,
+                    text=True,
+                )
+                if extract_proc.returncode != 0 or not extracted_wav.exists():
+                    raise RuntimeError(
+                        extract_proc.stderr.strip() or "ffmpeg could not extract audio from MP4."
+                    )
+                source_path = extracted_wav
+                # Original MP4 is no longer needed once audio is extracted
+                job.input_path.unlink(missing_ok=True)
+
+            self._update_job(
+                job_id,
+                status="processing",
+                progress=5,
+                message="Loading separation model...",
             )
 
-            output_lines: List[str] = []
-            if proc.stdout:
-                for raw_line in proc.stdout:
-                    line = raw_line.strip()
-                    if line:
-                        output_lines.append(line)
-                    match = PROGRESS_RE.search(line)
-                    if match:
-                        pct = min(95, max(10, int(match.group(1))))
-                        self._update_job(
-                            job_id,
-                            progress=pct,
-                            message=f"Separating audio stems ({pct}%)...",
-                        )
+            out_dir = job.job_dir / "separated"
+            duration = self._get_audio_duration(source_path)
 
-            return_code = proc.wait()
-            if return_code != 0:
-                tail = "\n".join(output_lines[-10:])
-                raise RuntimeError(f"Demucs exited with code {return_code}: {tail}")
+            if (
+                DEMUCS_CHUNK_SECONDS > 0
+                and duration is not None
+                and duration > DEMUCS_CHUNK_SECONDS
+            ):
+                self._update_job(
+                    job_id,
+                    progress=7,
+                    message="Splitting long audio into memory-safe chunks...",
+                )
+                chunks_dir = job.job_dir / "chunks"
+                chunks = self._split_audio_chunks(
+                    source_path, chunks_dir, DEMUCS_CHUNK_SECONDS
+                )
+                if extracted_wav and extracted_wav.exists():
+                    extracted_wav.unlink(missing_ok=True)
 
-            model_dir = out_dir / DEMUCS_MODEL
-            track_dirs = [p for p in model_dir.iterdir() if p.is_dir()] if model_dir.exists() else []
-            if not track_dirs:
-                raise RuntimeError("Separated output directory was not created.")
+                chunk_stem_dirs: List[Path] = []
+                total_chunks = len(chunks)
+                for idx, chunk_path in enumerate(chunks):
+                    p_start = 10 + int(80 * (idx / total_chunks))
+                    p_end = 10 + int(80 * ((idx + 1) / total_chunks))
+                    chunk_out = out_dir / f"chunk_{idx:03d}"
+                    stem_subdir = self._run_demucs_once(
+                        job_id=job_id,
+                        input_path=chunk_path,
+                        out_dir=chunk_out,
+                        mode=job.mode,
+                        output_format="wav",
+                        progress_start=p_start,
+                        progress_end=p_end,
+                        status_prefix=f"Separating chunk {idx + 1}/{total_chunks}",
+                    )
+                    chunk_stem_dirs.append(stem_subdir)
+                    chunk_path.unlink(missing_ok=True)
 
-            stem_dir = track_dirs[0]
+                self._update_job(
+                    job_id,
+                    progress=92,
+                    message="Merging separated chunks...",
+                )
+                stem_dir = out_dir / "merged"
+                self._concat_stems(chunk_stem_dirs, stem_dir, job.output_format)
+                for idx in range(total_chunks):
+                    shutil.rmtree(out_dir / f"chunk_{idx:03d}", ignore_errors=True)
+            else:
+                stem_dir = self._run_demucs_once(
+                    job_id=job_id,
+                    input_path=source_path,
+                    out_dir=out_dir,
+                    mode=job.mode,
+                    output_format=job.output_format,
+                )
+
             ext = "mp3" if job.output_format == "mp3" else "wav"
 
             stems: Dict[str, StemFile] = {}
@@ -291,3 +474,8 @@ class SeparationManager:
                 message="Separation failed",
                 error=str(exc),
             )
+        finally:
+            if extracted_wav and extracted_wav.exists():
+                extracted_wav.unlink(missing_ok=True)
+            if chunks_dir and chunks_dir.exists():
+                shutil.rmtree(chunks_dir, ignore_errors=True)

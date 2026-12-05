@@ -3,11 +3,16 @@ FROM python:3.11-slim
 ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
     PORT=8000 \
-    WORK_DIR=/tmp/stem_separator_jobs \
+    WORK_DIR=/var/tmp/stem_separator_jobs \
     DEMUCS_MODEL=htdemucs \
+    DEMUCS_SEGMENT=5 \
+    DEMUCS_CHUNK_SECONDS=180 \
     MAX_UPLOAD_MB=100 \
     MAX_CONCURRENT_JOBS=1 \
-    JOB_TTL_MINUTES=60
+    JOB_TTL_MINUTES=60 \
+    MALLOC_ARENA_MAX=2 \
+    OMP_NUM_THREADS=2 \
+    MKL_NUM_THREADS=2
 
 RUN apt-get update && apt-get install -y --no-install-recommends \
     ffmpeg \
@@ -29,7 +34,7 @@ RUN python -c "import demucs.separate"
 
 COPY app ./app
 
-RUN mkdir -p /tmp/stem_separator_jobs
+RUN mkdir -p /var/tmp/stem_separator_jobs
 
 EXPOSE 8000
 

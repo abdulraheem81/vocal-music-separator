@@ -42,11 +42,13 @@ A self-hosted web application that separates **vocals** and **instrumental music
 | Variable | Default | Description |
 | --- | --- | --- |
 | `PORT` | `8000` | HTTP server port |
-| `DEMUCS_MODEL` | `htdemucs` | Demucs model name (`htdemucs`, `htdemucs_ft`, `mdx_extra`) |
+| `DEMUCS_MODEL` | `htdemucs` | Demucs model name (`htdemucs`, `htdemucs_ft`, `mdx_extra`, `mdx_q`) |
+| `DEMUCS_SEGMENT` | `5` | Demucs segment size in seconds (smaller reduces peak RAM) |
+| `DEMUCS_CHUNK_SECONDS` | `180` | Split audio longer than this (seconds) into sequential chunks (`0` to disable) |
 | `MAX_UPLOAD_MB` | `100` | Maximum upload file size in MB |
 | `MAX_CONCURRENT_JOBS` | `1` | Number of simultaneous separation jobs |
 | `JOB_TTL_MINUTES` | `60` | Minutes before completed/failed job files are deleted |
-| `WORK_DIR` | `/tmp/stem_separator_jobs` | Temporary directory for uploads and stems |
+| `WORK_DIR` | `/var/tmp/stem_separator_jobs` | Temporary directory for uploads and stems |
 
 ## Local Development
 
